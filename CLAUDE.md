@@ -22,7 +22,7 @@ Next.js + Supabaseで構築し、Vercelにデプロイする。
 ```
 src/
 ├── app/               # ページ、レイアウト、Server Action(actions.ts)
-├── components/
+├── components/        # 共通の画面部品(app-header.tsx)
 │   ├── tasks/         # カンバンの画面部品
 │   └── ui/            # shadcn/ui の部品(CLI で追加)
 ├── lib/
@@ -87,14 +87,14 @@ Next.js 16(App Router)+ React 19 + TypeScript(strict)+ Tailwind CSS 4。`@/*` �
 - `status` は enum `task_status`。画面の列の順序は enum の定義順(`TASK_STATUSES`)に従い、表示名は `TASK_STATUS_LABELS` で決まる。
 - 並び順は `created_at` の昇順(同時刻は `id` 順)。並べ替え用の列と更新日時の列はない。
 - 権限は `anon` の select / insert / update / delete だけ。`authenticated` には何も許可していないため、ログイン機能を追加するときは `grant` とポリシーの追加が必要。
-- 項目を追加するときは、マイグレーション → 型の更新 → `task.ts` の `taskInputSchema` → `task-form-dialog.tsx` と `task-column.tsx` → `src/test/supabase.ts` の `buildTask()` の順に揃える。
+- 項目を追加するときは、マイグレーション → 型の更新 → `task.ts` の `taskInputSchema` → `task-fields.tsx` と `task-card.tsx` → `src/test/supabase.ts` の `buildTask()` の順に揃える。
 
 ### ダイアログ
 
 - 新しいダイアログは shadcn/ui の `Dialog`(削除などの確認は `AlertDialog`)と `use-task-dialog.ts` の `useTaskDialog()` を組み合わせて作る。マウントすると開き、閉じるアニメーションが終わると `onClosed` を呼ぶので、親はそこで条件付きレンダリングを外す。
 - 送信ボタンとキャンセルボタンは `isPending` ではなく `isLocked` で無効にする。閉じるアニメーション中の二重送信も防ぐため。
 - 入力フォームの `disablePointerDismissal` は消さない。外側を押したときに入力内容が失われるのを防いでいる。
-- 閉じた後のフォーカス先は `task-board.tsx` の `findFocusTarget()` が決める。カードが別の列に移ったり削除されたりすると、開いたボタンがなくなるため。
+- 閉じた後のフォーカス先は `task-dialogs.tsx` の `findFocusTarget()` が決める。カードが別の列に移ったり削除されたりすると、開いたボタンがなくなるため。
 - `useTaskAction()` は `await` の後の state 更新を `startTransition` で包み直している。ダイアログを閉じるのと一覧の更新を同時に表示するため。
 
 ### Supabase

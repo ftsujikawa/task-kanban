@@ -2,19 +2,10 @@ import {
   CircleCheckIcon,
   CircleDashedIcon,
   CircleDotIcon,
-  PencilIcon,
-  Trash2Icon,
   type LucideIcon,
 } from "lucide-react";
+import { TaskCard, type TaskHandlers } from "@/components/tasks/task-card";
 import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
-import {
-  Card,
-  CardAction,
-  CardContent,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
 import { Empty, EmptyDescription } from "@/components/ui/empty";
 import {
   TASK_STATUS_LABELS,
@@ -34,13 +25,7 @@ const STATUS_ICONS: Record<TaskStatus, { Icon: LucideIcon; color: string }> = {
   },
 };
 
-export const editButtonId = (taskId: string) => `edit-task-${taskId}`;
 export const columnHeadingId = (status: TaskStatus) => `column-${status}`;
-
-type TaskHandlers = {
-  onEdit: (task: Task, opener: HTMLElement) => void;
-  onDelete: (task: Task, opener: HTMLElement) => void;
-};
 
 type TaskColumnProps = TaskHandlers & {
   status: TaskStatus;
@@ -84,44 +69,5 @@ export function TaskColumn({ status, tasks, ...handlers }: TaskColumnProps) {
         </ul>
       )}
     </section>
-  );
-}
-
-function TaskCard({ task, onEdit, onDelete }: TaskHandlers & { task: Task }) {
-  return (
-    <Card size="sm" className="shadow-xs transition-shadow hover:shadow-md">
-      <CardHeader>
-        <CardTitle className="min-w-0 pt-1 wrap-anywhere">
-          <h3>{task.title}</h3>
-        </CardTitle>
-        <CardAction className="flex gap-0.5 text-muted-foreground">
-          <Button
-            id={editButtonId(task.id)}
-            variant="ghost"
-            size="icon-sm"
-            aria-label={`「${task.title}」を編集`}
-            onClick={(event) => onEdit(task, event.currentTarget)}
-          >
-            <PencilIcon aria-hidden />
-          </Button>
-          <Button
-            variant="ghost"
-            size="icon-sm"
-            className="hover:bg-destructive/10 hover:text-destructive"
-            aria-label={`「${task.title}」を削除`}
-            onClick={(event) => onDelete(task, event.currentTarget)}
-          >
-            <Trash2Icon aria-hidden />
-          </Button>
-        </CardAction>
-      </CardHeader>
-      {task.description && (
-        <CardContent>
-          <p className="whitespace-pre-wrap text-muted-foreground wrap-anywhere">
-            {task.description}
-          </p>
-        </CardContent>
-      )}
-    </Card>
   );
 }

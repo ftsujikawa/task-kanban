@@ -87,12 +87,14 @@ Next.js 16(App Router)+ React 19 + TypeScript(strict)+ Tailwind CSS 4。`@/*` �
 - `status` は enum `task_status`。画面の列の順序は enum の定義順(`TASK_STATUSES`)に従い、表示名は `TASK_STATUS_LABELS` で決まる。
 - 並び順は `created_at` の昇順(同時刻は `id` 順)。並べ替え用の列と更新日時の列はない。
 - 権限は `anon` の select / insert / update / delete だけ。`authenticated` には何も許可していないため、ログイン機能を追加するときは `grant` とポリシーの追加が必要。
-- 項目を追加するときは、マイグレーション → 型の更新 → `task.ts` の `taskInputSchema` → `task-form-dialog.tsx` と `task-board.tsx` → `src/test/supabase.ts` の `buildTask()` の順に揃える。
+- 項目を追加するときは、マイグレーション → 型の更新 → `task.ts` の `taskInputSchema` → `task-form-dialog.tsx` と `task-column.tsx` → `src/test/supabase.ts` の `buildTask()` の順に揃える。
 
 ### ダイアログ
 
-- 新しいダイアログは `modal.tsx` の `Modal`、`use-task-action.ts` の `useTaskAction()`、`components/tasks/button.tsx` の `Button` を組み合わせて作る。`Modal` はマウント中だけ開く作りなので、開閉は親の条件付きレンダリングで行う。
-- `Modal` の `onClose` にある `open` の確認は消さない。開発時の Strict Mode では開いた直後に close イベントが届くため、消すとダイアログがすぐ閉じる。
+- 新しいダイアログは shadcn/ui の `Dialog`(削除などの確認は `AlertDialog`)と `use-task-dialog.ts` の `useTaskDialog()` を組み合わせて作る。マウントすると開き、閉じるアニメーションが終わると `onClosed` を呼ぶので、親はそこで条件付きレンダリングを外す。
+- 送信ボタンとキャンセルボタンは `isPending` ではなく `isLocked` で無効にする。閉じるアニメーション中の二重送信も防ぐため。
+- 入力フォームの `disablePointerDismissal` は消さない。外側を押したときに入力内容が失われるのを防いでいる。
+- 閉じた後のフォーカス先は `task-board.tsx` の `findFocusTarget()` が決める。カードが別の列に移ったり削除されたりすると、開いたボタンがなくなるため。
 - `useTaskAction()` は `await` の後の state 更新を `startTransition` で包み直している。ダイアログを閉じるのと一覧の更新を同時に表示するため。
 
 ### Supabase
@@ -116,10 +118,42 @@ Next.js 16(App Router)+ React 19 + TypeScript(strict)+ Tailwind CSS 4。`@/*` �
 ### shadcn/ui
 
 - 設定は `components.json`。スタイルは `base-nova` で、土台は Radix UI ではなく Base UI(`@base-ui/react`)。別の要素として描画するときは `asChild` ではなく `render` を使う。ネット上の例は Radix UI 版が多い点に注意。
-- カンバンの画面は未移行で、自作の `Button` と `Modal`(`components/tasks/`)を使っている。`Button` は `@/components/tasks/button` と `@/components/ui/button` の2つがあり、`variant` の種類も違うので、import 元を確認する。
+- 画面の部品は `@/components/ui/` の shadcn/ui を使い、カンバン固有の組み立てだけを `components/tasks/` に置く。`components/ui/` のファイルは CLI の出力のまま変更せず、見た目の調整は使う側の `className` で行う。
 - 部品を追加したら `globals.css` の差分を確認する。`init` をやり直すと、`.dark` 方式と自己参照の `--font-sans: var(--font-sans)` が生成される(どちらも手で直した箇所)。
 - クラス名の結合には `@/lib/utils` の `cn()` を使う。実体は shadcn 公式の `cn` パッケージで、`clsx` と `tailwind-merge` は不要。
 - `shadcn` パッケージは `globals.css` が `shadcn/tailwind.css` を読み込むために必要なので、依存関係から外さない。
+
+### デザインルール
+
+画面を追加・変更するときは、次のルールで既存の画面と揃える。
+
+**色**
+- 色は `bg-muted` や `text-muted-foreground` などのテーマ変数のクラスで指定する。`bg-white` や `text-zinc-600`、カラーコードは直接書かない。
+- アクセント色はインディゴ(`globals.css` の `--primary` と `--ring`)。主要な操作、ロゴ、フォーカス表示だけに使う。色を変えるときはライト用とダーク用の両方を直す。
+- 例外はステータスの色だけで、`task-column.tsx` の `STATUS_ICONS` にまとめる(Todo はグレー、In Progress は amber、Done は emerald。ライトは 600、ダークは 400)。色だけで区別せず、アイコンと文字を必ず添える。
+- 赤(`destructive`)は削除とエラーだけに使う。
+
+**部品の使い分け**
+- 主要な操作は `Button` の `default`(1つの画面やダイアログに1つ)、キャンセルは `outline`、削除の確定は `destructive`、カード内の操作は `ghost`。大きさは通常 `lg`、カード内のアイコンボタンは `icon-sm`。
+- 件数は `Badge`、空の状態は `Empty`、操作や取得の失敗は `FailureAlert`、入力欄ごとのエラーは `FieldError` で表示する。
+- 選択欄は `NativeSelect` を使う。スマホで OS 標準の選択画面が開き、`FormData` でそのまま値を取れるため。
+- 読み込み中は `Skeleton` で実際の画面と同じ配置を再現する。`TaskBoard` の配置を変えたら `task-board-skeleton.tsx` も揃える。
+- アイコンは `lucide-react` に統一する。
+
+**レイアウト**
+- ヘッダーと本文の幅は `max-w-6xl`、左右の余白は `px-4 sm:px-8` で揃える。
+- スマホ幅を基準に書き、`md` 以上で3列にする。幅 375px で横にはみ出さないようにする。
+- 列は `rounded-2xl` の薄い背景のパネル、その上に `Card` を置く。影はカードだけに付け、控えめにする。
+- ユーザーが入力した文字を表示する要素には `wrap-anywhere` を付ける。区切りのない長い文字列でのはみ出しを防ぐため。
+
+**アクセシビリティ**
+- アイコンだけのボタンには、対象がわかる `aria-label` を付ける(例: `「買い物」を編集`)。装飾のアイコンには `aria-hidden` を付ける。
+- 操作ボタンはホバー時だけの表示にしない。タッチ操作で使えなくなるため。
+- フォーカス表示(`focus-visible:ring-*`)は消さない。
+
+**確認**
+- 見た目を変えたら、Playwright MCP でライトとダーク、PC 幅(1280px)とスマホ幅(375px)を確認する。
+- `globals.css` の変更が開発サーバーに反映されないことがある。そのときは開発サーバーを再起動するか、本番ビルドで確認する。
 
 ### テスト
 
@@ -127,7 +161,7 @@ Next.js 16(App Router)+ React 19 + TypeScript(strict)+ Tailwind CSS 4。`@/*` �
 - Vitest の globals は無効なので、`test` / `expect` などは `vitest` から import する。DOM の後片付けと jest-dom マッチャーの登録は `vitest.setup.ts` が行う。
 - `async` な Server Component は `render()` に直接渡せない。`render(await TaskList())` とするか、`react-dom/static` の `prerender` を使う(`page.test.tsx`)。E2E テストの環境は未導入。
 - Supabase は `src/test/supabase.ts` の `stubSupabaseFetch()` で `fetch` だけを差し替え、クライアント自体は本物を使う。
-- jsdom は `<dialog>` の `showModal()` / `close()` に未対応のため、`vitest.setup.ts` で補っている。フォーカス移動や Esc で閉じる動作は再現されないので、実際のブラウザで確認する。
+- 追加・編集のダイアログの role は `dialog`、削除確認は `alertdialog`。アニメーションや実際の見た目は jsdom で再現されないので、ブラウザで確認する。
 - 画面のテストでは Server Action(`@/app/actions`)をモックする。`next/cache` と `next/server` は Next.js のサーバー外では動かないため、これらを使うコードのテストでもモックする。
 - 開発サーバーもリモートの DB につながる。動作確認で作ったタスクは、確認後に自分が作った分だけ削除する。
 

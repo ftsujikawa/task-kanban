@@ -4,9 +4,7 @@ export async function register() {
   const { checkSupabaseConnection } = await import("@/lib/supabase/connection");
   const result = await checkSupabaseConnection();
 
-  if (result.ok) {
-    console.info("[Supabase] 接続成功");
-  } else {
+  if (!result.ok) {
     console.error(`[Supabase] 接続失敗: ${result.reason}`);
   }
 }

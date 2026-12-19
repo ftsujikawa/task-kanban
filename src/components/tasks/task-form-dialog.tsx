@@ -1,54 +1,51 @@
-import { useId, type ReactNode, type SubmitEvent } from "react";
+import { useId, type SubmitEvent } from "react";
 import { addTask, editTask } from "@/app/actions";
-import { Button } from "@/components/tasks/button";
-import { Modal } from "@/components/tasks/modal";
-import { useTaskAction } from "@/components/tasks/use-task-action";
+import { FailureAlert } from "@/components/tasks/failure-alert";
+import { useTaskDialog } from "@/components/tasks/use-task-dialog";
+import { Button } from "@/components/ui/button";
+import {
+  Dialog,
+  DialogClose,
+  DialogContent,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import {
+  Field,
+  FieldError,
+  FieldGroup,
+  FieldLabel,
+} from "@/components/ui/field";
+import { Input } from "@/components/ui/input";
+import {
+  NativeSelect,
+  NativeSelectOption,
+} from "@/components/ui/native-select";
+import { Textarea } from "@/components/ui/textarea";
 import {
   parseTaskInput,
   TASK_STATUS_LABELS,
   TASK_STATUSES,
   type Task,
+  type TaskFieldErrors,
   type TaskInput,
 } from "@/lib/tasks/task";
-
-const CONTROL_CLASSES =
-  "w-full border border-zinc-500 bg-background px-3 py-2 text-base focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600 aria-invalid:border-red-600";
-
-type FieldProps = {
-  id: string;
-  label: string;
-  error?: string;
-  children: ReactNode;
-};
-
-function Field({ id, label, error, children }: FieldProps) {
-  return (
-    <div className="space-y-1.5">
-      <label htmlFor={id} className="text-sm font-semibold">
-        {label}
-      </label>
-      {children}
-      {error && (
-        <p
-          id={`${id}-error`}
-          className="text-sm text-red-700 dark:text-red-400"
-        >
-          {error}
-        </p>
-      )}
-    </div>
-  );
-}
 
 type TaskFormDialogProps = {
   /** The task to edit. Adds a new one when omitted. */
   task?: Task;
-  onClose: () => void;
+  finalFocus: () => HTMLElement | null;
+  onClosed: () => void;
 };
 
-export function TaskFormDialog({ task, onClose }: TaskFormDialogProps) {
-  const { isPending, failure, setFailure, run } = useTaskAction(onClose);
-  const formId = useId();
+export function TaskFormDialog({
+  task,
+  finalFocus,
+  onClosed,
+}: TaskFormDialogProps) {
+  const { isPending, isLocked, failure, setFailure, run, rootProps } =
+    useTaskDialog(onClosed);
   const submitLabel = task ? "保存" : "追加";
 
   function handleSubmit(event: SubmitEvent<HTMLFormElement>): void {
@@ -67,70 +64,93 @@ export function TaskFormDialog({ task, onClose }: TaskFormDialogProps) {
     run(() => (task ? editTask(task.id, parsed.input) : addTask(parsed.input)));
   }
 
-  function fieldProps(name: keyof TaskInput) {
-    return { id: `${formId}-${name}`, error: failure?.fieldErrors?.[name] };
-  }
+  return (
+    <Dialog {...rootProps} disablePointerDismissal>
+      <DialogContent
+        finalFocus={finalFocus}
+        showCloseButton={false}
+        className="max-h-[calc(100dvh-2rem)] overflow-y-auto sm:max-w-lg"
+      >
+        <DialogHeader>
+          <DialogTitle>{task ? "タスクを編集" : "タスクを追加"}</DialogTitle>
+        </DialogHeader>
+        <form onSubmit={handleSubmit} noValidate className="grid gap-5">
+          <TaskFields task={task} errors={failure?.fieldErrors} />
+          {failure && <FailureAlert message={failure.message} />}
+          <DialogFooter>
+            <DialogClose
+              render={<Button variant="outline" size="lg" />}
+              disabled={isLocked}
+            >
+              キャンセル
+            </DialogClose>
+            <Button type="submit" size="lg" disabled={isLocked}>
+              {isPending ? "保存中…" : submitLabel}
+            </Button>
+          </DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+type TaskFieldsProps = {
+  task?: Task;
+  errors?: TaskFieldErrors;
+};
+
+function TaskFields({ task, errors }: TaskFieldsProps) {
+  const formId = useId();
+  const fieldId = (name: keyof TaskInput) => `${formId}-${name}`;
+  const errorId = (name: keyof TaskInput) => `${fieldId(name)}-error`;
 
   function controlProps(name: keyof TaskInput) {
-    const { id, error } = fieldProps(name);
     return {
-      id,
+      id: fieldId(name),
       name,
-      className: CONTROL_CLASSES,
-      "aria-invalid": Boolean(error),
-      "aria-describedby": error ? `${id}-error` : undefined,
+      "aria-invalid": Boolean(errors?.[name]),
+      "aria-describedby": errors?.[name] ? errorId(name) : undefined,
     };
   }
 
   return (
-    <Modal
-      title={task ? "タスクを編集" : "タスクを追加"}
-      isPending={isPending}
-      onClose={onClose}
-    >
-      <form onSubmit={handleSubmit} noValidate className="space-y-5">
-        <Field {...fieldProps("title")} label="タイトル(必須)">
-          <input
-            {...controlProps("title")}
-            type="text"
-            autoComplete="off"
-            aria-required
-            defaultValue={task?.title}
-          />
-        </Field>
-        <Field {...fieldProps("description")} label="説明(任意)">
-          <textarea
-            {...controlProps("description")}
-            rows={4}
-            defaultValue={task?.description}
-          />
-        </Field>
-        <Field {...fieldProps("status")} label="ステータス">
-          <select
-            {...controlProps("status")}
-            defaultValue={task?.status ?? "todo"}
-          >
-            {TASK_STATUSES.map((status) => (
-              <option key={status} value={status}>
-                {TASK_STATUS_LABELS[status]}
-              </option>
-            ))}
-          </select>
-        </Field>
-        {failure && (
-          <p role="alert" className="text-sm text-red-700 dark:text-red-400">
-            {failure.message}
-          </p>
-        )}
-        <div className="flex justify-end gap-3 pt-2">
-          <Button variant="secondary" disabled={isPending} onClick={onClose}>
-            キャンセル
-          </Button>
-          <Button variant="primary" type="submit" disabled={isPending}>
-            {isPending ? "保存中…" : submitLabel}
-          </Button>
-        </div>
-      </form>
-    </Modal>
+    <FieldGroup>
+      <Field data-invalid={Boolean(errors?.title)}>
+        <FieldLabel htmlFor={fieldId("title")}>タイトル(必須)</FieldLabel>
+        <Input
+          {...controlProps("title")}
+          type="text"
+          autoComplete="off"
+          aria-required
+          defaultValue={task?.title}
+        />
+        <FieldError id={errorId("title")}>{errors?.title}</FieldError>
+      </Field>
+      <Field data-invalid={Boolean(errors?.description)}>
+        <FieldLabel htmlFor={fieldId("description")}>説明(任意)</FieldLabel>
+        <Textarea
+          {...controlProps("description")}
+          className="min-h-28"
+          defaultValue={task?.description}
+        />
+        <FieldError id={errorId("description")}>
+          {errors?.description}
+        </FieldError>
+      </Field>
+      <Field data-invalid={Boolean(errors?.status)}>
+        <FieldLabel htmlFor={fieldId("status")}>ステータス</FieldLabel>
+        <NativeSelect
+          {...controlProps("status")}
+          defaultValue={task?.status ?? "todo"}
+        >
+          {TASK_STATUSES.map((status) => (
+            <NativeSelectOption key={status} value={status}>
+              {TASK_STATUS_LABELS[status]}
+            </NativeSelectOption>
+          ))}
+        </NativeSelect>
+        <FieldError id={errorId("status")}>{errors?.status}</FieldError>
+      </Field>
+    </FieldGroup>
   );
 }

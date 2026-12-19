@@ -1,39 +1,61 @@
+import { Trash2Icon } from "lucide-react";
 import { removeTask } from "@/app/actions";
-import { Button } from "@/components/tasks/button";
-import { Modal } from "@/components/tasks/modal";
-import { useTaskAction } from "@/components/tasks/use-task-action";
+import { FailureAlert } from "@/components/tasks/failure-alert";
+import { useTaskDialog } from "@/components/tasks/use-task-dialog";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogMedia,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 import type { Task } from "@/lib/tasks/task";
 
 type DeleteTaskDialogProps = {
   task: Task;
-  onClose: () => void;
+  finalFocus: () => HTMLElement | null;
+  onClosed: () => void;
 };
 
-export function DeleteTaskDialog({ task, onClose }: DeleteTaskDialogProps) {
-  const { isPending, failure, run } = useTaskAction(onClose);
+export function DeleteTaskDialog({
+  task,
+  finalFocus,
+  onClosed,
+}: DeleteTaskDialogProps) {
+  const { isPending, isLocked, failure, run, rootProps } =
+    useTaskDialog(onClosed);
 
   return (
-    <Modal title="タスクを削除" isPending={isPending} onClose={onClose}>
-      <p className="break-words">
-        「{task.title}」を削除しますか?この操作は取り消せません。
-      </p>
-      {failure && (
-        <p role="alert" className="mt-4 text-sm text-red-700 dark:text-red-400">
-          {failure.message}
-        </p>
-      )}
-      <div className="mt-8 flex justify-end gap-3">
-        <Button variant="secondary" disabled={isPending} onClick={onClose}>
-          キャンセル
-        </Button>
-        <Button
-          variant="danger"
-          disabled={isPending}
-          onClick={() => run(() => removeTask(task.id))}
-        >
-          {isPending ? "削除中…" : "削除"}
-        </Button>
-      </div>
-    </Modal>
+    <AlertDialog {...rootProps}>
+      <AlertDialogContent finalFocus={finalFocus}>
+        <AlertDialogHeader>
+          <AlertDialogMedia className="bg-destructive/10 text-destructive">
+            <Trash2Icon aria-hidden />
+          </AlertDialogMedia>
+          <AlertDialogTitle>タスクを削除</AlertDialogTitle>
+          <AlertDialogDescription className="wrap-anywhere">
+            「{task.title}」を削除しますか?この操作は取り消せません。
+          </AlertDialogDescription>
+        </AlertDialogHeader>
+        {failure && <FailureAlert message={failure.message} />}
+        <AlertDialogFooter>
+          <AlertDialogCancel size="lg" disabled={isLocked}>
+            キャンセル
+          </AlertDialogCancel>
+          <AlertDialogAction
+            variant="destructive"
+            size="lg"
+            disabled={isLocked}
+            onClick={() => run(() => removeTask(task.id))}
+          >
+            {isPending ? "削除中…" : "削除"}
+          </AlertDialogAction>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
   );
 }

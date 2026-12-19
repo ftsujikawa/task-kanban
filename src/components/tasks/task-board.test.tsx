@@ -20,13 +20,16 @@ beforeEach(() => {
 });
 
 const column = (name: string) => within(screen.getByRole("region", { name }));
-const dialog = () => within(screen.getByRole("dialog"));
+const queryDialog = () =>
+  screen.queryByRole("dialog") ?? screen.queryByRole("alertdialog");
+const dialog = () =>
+  within(queryDialog() ?? screen.getByRole("dialog"));
 const click = (name: string) =>
   userEvent.click(screen.getByRole("button", { name }));
 const clickInDialog = (name: string) =>
   userEvent.click(dialog().getByRole("button", { name }));
 const expectDialogClosed = () =>
-  waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+  waitFor(() => expect(queryDialog()).not.toBeInTheDocument());
 
 test("ステータスの異なるタスクがあると、それぞれの列に表示する", () => {
   render(
@@ -141,6 +144,59 @@ test("追加をキャンセルすると、保存せずに閉じ、次に開い�
   expect(dialog().getByLabelText(/タイトル/)).toHaveValue("");
 });
 
+test("入力中に Esc を押すと、保存せずに閉じて追加ボタンにフォーカスを戻す", async () => {
+  render(<TaskBoard tasks={[]} />);
+
+  await click("タスクを追加");
+  await userEvent.type(dialog().getByLabelText(/タイトル/), "買い物");
+  await userEvent.keyboard("{Escape}");
+
+  await expectDialogClosed();
+  expect(addTask).not.toHaveBeenCalled();
+  await waitFor(() =>
+    expect(screen.getByRole("button", { name: "タスクを追加" })).toHaveFocus(),
+  );
+});
+
+test("保存中に Esc を押しても、フォームを閉じない", async () => {
+  const pending = Promise.withResolvers<TaskActionResult>();
+  vi.mocked(addTask).mockReturnValue(pending.promise);
+  render(<TaskBoard tasks={[]} />);
+
+  await click("タスクを追加");
+  await userEvent.type(dialog().getByLabelText(/タイトル/), "買い物");
+  await clickInDialog("追加");
+  await userEvent.keyboard("{Escape}");
+
+  expect(dialog().getByLabelText(/タイトル/)).toHaveValue("買い物");
+  pending.resolve({ ok: true });
+  await expectDialogClosed();
+});
+
+test("入力中にフォームの外側を押しても、入力内容を残して開いたままにする", async () => {
+  render(<TaskBoard tasks={[]} />);
+
+  await click("タスクを追加");
+  await userEvent.type(dialog().getByLabelText(/タイトル/), "買い物");
+  await userEvent.click(document.body);
+
+  expect(dialog().getByLabelText(/タイトル/)).toHaveValue("買い物");
+});
+
+test("削除をキャンセルすると、押した削除ボタンにフォーカスを戻す", async () => {
+  render(<TaskBoard tasks={[buildTask({ title: "買い物" })]} />);
+
+  await click("「買い物」を削除");
+  await clickInDialog("キャンセル");
+
+  await expectDialogClosed();
+  await waitFor(() =>
+    expect(
+      screen.getByRole("button", { name: "「買い物」を削除" }),
+    ).toHaveFocus(),
+  );
+});
+
 test("編集を開くと現在の値が入り、変更して保存すると対象のタスクを更新する", async () => {
   const task = buildTask({ title: "買い物", description: "牛乳" });
   render(<TaskBoard tasks={[task]} />);
@@ -188,7 +244,7 @@ test("削除を押すと、確認するまで削除せず、キャンセルす�
   render(<TaskBoard tasks={[buildTask({ title: "買い物" })]} />);
 
   await click("「買い物」を削除");
-  expect(screen.getByRole("dialog")).toHaveTextContent("買い物");
+  expect(screen.getByRole("alertdialog")).toHaveTextContent("買い物");
   expect(removeTask).not.toHaveBeenCalled();
   await clickInDialog("キャンセル");
 

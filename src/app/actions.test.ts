@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { refresh } from "next/cache";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
-import { addTask, editTask, removeTask } from "@/app/actions";
+import { addTask, editTask, moveTask, removeTask } from "@/app/actions";
 import {
   buildTask,
   jsonResponse,
@@ -45,6 +45,27 @@ test("正しい入力で編集すると、保存して一覧を更新する", as
   expect(refresh).toHaveBeenCalledOnce();
 });
 
+test("移動すると、ステータスだけを保存して一覧を更新する", async () => {
+  fetchMock.mockResolvedValue(jsonResponse(200, [{ id }]));
+
+  expect(await moveTask(id, "done")).toEqual({ ok: true });
+
+  expect(sentRequest(fetchMock).body).toEqual({ status: "done" });
+  expect(refresh).toHaveBeenCalledOnce();
+});
+
+test.each(["", "archived", null, { status: "done" }])(
+  "不正なステータス %j に移動すると、通信せずに失敗を返す",
+  async (status) => {
+    expect(await moveTask(id, status)).toEqual({
+      ok: false,
+      message: expect.any(String),
+    });
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(refresh).not.toHaveBeenCalled();
+  },
+);
+
 test("削除すると、一覧を更新する", async () => {
   fetchMock.mockResolvedValue(new Response(null, { status: 204 }));
 
@@ -67,6 +88,7 @@ test.each([
 
 test.each([
   ["編集", () => editTask("not-a-uuid", input)],
+  ["移動", () => moveTask("not-a-uuid", "done")],
   ["削除", () => removeTask("not-a-uuid")],
   ["削除(文字列以外)", () => removeTask({ id })],
 ])("不正なIDで%sすると、通信せずに失敗を返す", async (_, run) => {
@@ -74,10 +96,13 @@ test.each([
   expect(fetchMock).not.toHaveBeenCalled();
 });
 
-test("編集対象が既に削除されていたら、その旨を返して一覧を更新する", async () => {
+test.each([
+  ["編集", () => editTask(id, input)],
+  ["移動", () => moveTask(id, "done")],
+])("%s対象が既に削除されていたら、その旨を返して一覧を更新する", async (_, run) => {
   fetchMock.mockResolvedValue(jsonResponse(200, []));
 
-  expect(await editTask(id, input)).toEqual({
+  expect(await run()).toEqual({
     ok: false,
     message: expect.stringContaining("見つかりません"),
   });
@@ -87,6 +112,7 @@ test("編集対象が既に削除されていたら、その旨を返して一�
 test.each([
   ["追加", () => addTask(input)],
   ["編集", () => editTask(id, input)],
+  ["移動", () => moveTask(id, "done")],
   ["削除", () => removeTask(id)],
 ])("%s中にDBエラーが起きたら、詳細を伏せて失敗を返す", async (_, run) => {
   fetchMock.mockResolvedValue(permissionDenied());

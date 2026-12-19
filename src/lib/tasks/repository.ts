@@ -34,10 +34,10 @@ export async function createTask(input: TaskInput): Promise<void> {
 /** Returns false when the task no longer exists. */
 export async function updateTask(
   id: string,
-  input: TaskInput,
+  changes: Partial<TaskInput>,
 ): Promise<boolean> {
   const { data, error } = await tasksTable()
-    .update(input)
+    .update(changes)
     .eq("id", id)
     .select("id")
     .maybeSingle();

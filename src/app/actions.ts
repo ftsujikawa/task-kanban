@@ -4,9 +4,11 @@ import { refresh } from "next/cache";
 import { createTask, deleteTask, updateTask } from "@/lib/tasks/repository";
 import {
   isTaskId,
+  isTaskStatus,
   parseTaskInput,
   type TaskActionFailure,
   type TaskActionResult,
+  type TaskInput,
 } from "@/lib/tasks/task";
 
 // These are public POST endpoints, so every argument is treated as untrusted.
@@ -33,11 +35,32 @@ export async function editTask(
   const parsed = parseTaskInput(value);
   if (!parsed.ok) return invalidInput(parsed.fieldErrors);
 
+  return saveChanges(id, parsed.input, "タスクを保存できませんでした");
+}
+
+/** Changes only the status, so edits made by others in the meantime survive. */
+export async function moveTask(
+  id: unknown,
+  status: unknown,
+): Promise<TaskActionResult> {
+  if (!isTaskId(id)) return invalidId();
+  if (!isTaskStatus(status)) {
+    return { ok: false, message: "移動先の指定が正しくありません。" };
+  }
+
+  return saveChanges(id, { status }, "タスクを移動できませんでした");
+}
+
+async function saveChanges(
+  id: string,
+  changes: Partial<TaskInput>,
+  failureSummary: string,
+): Promise<TaskActionResult> {
   let isFound: boolean;
   try {
-    isFound = await updateTask(id, parsed.input);
+    isFound = await updateTask(id, changes);
   } catch (error) {
-    return unexpectedFailure(error, "タスクを保存できませんでした");
+    return unexpectedFailure(error, failureSummary);
   }
 
   refresh();

@@ -1,4 +1,5 @@
-import { PencilIcon, Trash2Icon } from "lucide-react";
+import { useDraggable } from "@dnd-kit/core";
+import { GripVerticalIcon, PencilIcon, Trash2Icon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
   Card,
@@ -8,7 +9,9 @@ import {
   CardTitle,
 } from "@/components/ui/card";
 import type { Task } from "@/lib/tasks/task";
+import { cn } from "@/lib/utils";
 
+export const moveHandleId = (taskId: string) => `move-task-${taskId}`;
 export const editButtonId = (taskId: string) => `edit-task-${taskId}`;
 
 export type TaskHandlers = {
@@ -21,13 +24,44 @@ type TaskCardProps = TaskHandlers & {
 };
 
 export function TaskCard({ task, onEdit, onDelete }: TaskCardProps) {
+  const {
+    attributes,
+    listeners,
+    isDragging,
+    setNodeRef,
+    setActivatorNodeRef,
+  } = useDraggable({
+    id: task.id,
+    attributes: { roleDescription: "ドラッグハンドル" },
+  });
+
+  // The whole card reacts to the mouse and touch, but only the handle to keys.
   return (
-    <Card size="sm" className="shadow-xs transition-shadow hover:shadow-md">
+    <Card
+      ref={setNodeRef}
+      size="sm"
+      className={cn(
+        "cursor-grab shadow-xs transition-shadow select-none hover:shadow-md",
+        isDragging && "opacity-40",
+      )}
+      {...listeners}
+    >
       <CardHeader>
         <CardTitle className="min-w-0 pt-1 wrap-anywhere">
           <h3>{task.title}</h3>
         </CardTitle>
         <CardAction className="flex gap-0.5 text-muted-foreground">
+          <Button
+            ref={setActivatorNodeRef}
+            variant="ghost"
+            size="icon-sm"
+            className="w-5 cursor-grab"
+            {...attributes}
+            id={moveHandleId(task.id)}
+            aria-label={`「${task.title}」を移動`}
+          >
+            <GripVerticalIcon aria-hidden />
+          </Button>
           <Button
             id={editButtonId(task.id)}
             variant="ghost"
@@ -48,13 +82,32 @@ export function TaskCard({ task, onEdit, onDelete }: TaskCardProps) {
           </Button>
         </CardAction>
       </CardHeader>
-      {task.description && (
-        <CardContent>
-          <p className="whitespace-pre-wrap text-muted-foreground wrap-anywhere">
-            {task.description}
-          </p>
-        </CardContent>
-      )}
+      <TaskDescription task={task} />
     </Card>
+  );
+}
+
+/** The copy that follows the pointer. The card itself stays in its column. */
+export function TaskCardPreview({ task }: { task: Task }) {
+  return (
+    <Card aria-hidden size="sm" className="cursor-grabbing shadow-md">
+      <CardHeader>
+        <CardTitle className="min-w-0 pt-1 wrap-anywhere">
+          {task.title}
+        </CardTitle>
+      </CardHeader>
+      <TaskDescription task={task} />
+    </Card>
+  );
+}
+
+function TaskDescription({ task }: { task: Task }) {
+  if (!task.description) return null;
+  return (
+    <CardContent>
+      <p className="whitespace-pre-wrap text-muted-foreground wrap-anywhere">
+        {task.description}
+      </p>
+    </CardContent>
   );
 }

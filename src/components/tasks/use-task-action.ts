@@ -4,7 +4,7 @@ import type { TaskActionFailure, TaskActionResult } from "@/lib/tasks/task";
 interface TaskActionState {
   isPending: boolean;
   failure: TaskActionFailure | null;
-  setFailure: (failure: TaskActionFailure) => void;
+  setFailure: (failure: TaskActionFailure | null) => void;
   run: (action: () => Promise<TaskActionResult>) => void;
 }
 

@@ -1,3 +1,4 @@
+import { useDroppable } from "@dnd-kit/core";
 import {
   CircleCheckIcon,
   CircleDashedIcon,
@@ -12,6 +13,7 @@ import {
   type Task,
   type TaskStatus,
 } from "@/lib/tasks/task";
+import { cn } from "@/lib/utils";
 
 const STATUS_ICONS: Record<TaskStatus, { Icon: LucideIcon; color: string }> = {
   todo: { Icon: CircleDashedIcon, color: "text-muted-foreground" },
@@ -34,12 +36,18 @@ type TaskColumnProps = TaskHandlers & {
 
 export function TaskColumn({ status, tasks, ...handlers }: TaskColumnProps) {
   const headingId = columnHeadingId(status);
+  const { active, isOver, setNodeRef } = useDroppable({ id: status });
+  const isDropTarget = isOver && !tasks.some(({ id }) => id === active?.id);
   const { Icon, color } = STATUS_ICONS[status];
 
   return (
     <section
+      ref={setNodeRef}
       aria-labelledby={headingId}
-      className="min-w-0 rounded-2xl bg-muted/60 p-3 dark:bg-muted/30"
+      className={cn(
+        "min-w-0 rounded-2xl bg-muted/60 p-3 transition-shadow dark:bg-muted/30",
+        isDropTarget && "ring-2 ring-foreground/30",
+      )}
     >
       <div className="mb-3 flex items-center gap-2 px-1">
         <Icon aria-hidden className={`size-4 shrink-0 ${color}`} />

@@ -23,6 +23,10 @@ function isWithin(maxLength: number): (value: string) => boolean {
   return (value) => Array.from(value).length <= maxLength;
 }
 
+const taskStatusSchema = z.enum(TASK_STATUSES, {
+  error: "ステータスを選択してください。",
+});
+
 const taskInputSchema = z.object({
   title: z
     .string({ error: TITLE_REQUIRED })
@@ -37,7 +41,7 @@ const taskInputSchema = z.object({
     .refine(isWithin(DESCRIPTION_MAX_LENGTH), {
       error: `説明は${DESCRIPTION_MAX_LENGTH}文字以内で入力してください。`,
     }),
-  status: z.enum(TASK_STATUSES, { error: "ステータスを選択してください。" }),
+  status: taskStatusSchema,
 });
 
 const taskIdSchema = z.guid();
@@ -70,6 +74,10 @@ export function parseTaskInput(value: unknown): ParsedTaskInput {
       ]),
     ),
   };
+}
+
+export function isTaskStatus(value: unknown): value is TaskStatus {
+  return taskStatusSchema.safeParse(value).success;
 }
 
 export function isTaskId(value: unknown): value is string {

@@ -1,6 +1,6 @@
 "use client";
 
-import { useId, useState } from "react";
+import { useEffect, useState } from "react";
 import { Button } from "@/components/tasks/button";
 import { DeleteTaskDialog } from "@/components/tasks/delete-task-dialog";
 import { TaskFormDialog } from "@/components/tasks/task-form-dialog";
@@ -22,6 +22,18 @@ type OpenDialog =
   | { type: "edit"; task: Task }
   | { type: "delete"; task: Task };
 
+const editButtonId = (taskId: string) => `edit-task-${taskId}`;
+const columnHeadingId = (status: TaskStatus) => `column-${status}`;
+
+/** The browser drops focus to the body when the button that opened a dialog is gone. */
+function restoreLostFocus(task: Task): void {
+  if (document.activeElement !== document.body) return;
+  const target =
+    document.getElementById(editButtonId(task.id)) ??
+    document.getElementById(columnHeadingId(task.status));
+  target?.focus();
+}
+
 type TaskBoardProps = {
   tasks: Task[];
 };
@@ -29,6 +41,13 @@ type TaskBoardProps = {
 export function TaskBoard({ tasks }: TaskBoardProps) {
   const [openDialog, setOpenDialog] = useState<OpenDialog | null>(null);
   const closeDialog = () => setOpenDialog(null);
+
+  // The cleanup runs once the dialog has closed and the new list is on screen.
+  useEffect(() => {
+    if (!openDialog || openDialog.type === "add") return;
+    const { task } = openDialog;
+    return () => restoreLostFocus(task);
+  }, [openDialog]);
 
   return (
     <>
@@ -69,14 +88,18 @@ type TaskColumnProps = {
 };
 
 function TaskColumn({ status, tasks, onEdit, onDelete }: TaskColumnProps) {
-  const headingId = useId();
+  const headingId = columnHeadingId(status);
 
   return (
     <section aria-labelledby={headingId} className="min-w-0">
       <div
         className={`mb-4 flex items-baseline justify-between border-t-4 pt-3 ${STATUS_ACCENTS[status]}`}
       >
-        <h2 id={headingId} className="text-lg font-bold tracking-tight">
+        <h2
+          id={headingId}
+          tabIndex={-1}
+          className="text-lg font-bold tracking-tight focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600"
+        >
           {TASK_STATUS_LABELS[status]}
         </h2>
         <span className="font-mono text-sm tabular-nums text-zinc-600 dark:text-zinc-400">
@@ -103,6 +126,7 @@ function TaskColumn({ status, tasks, onEdit, onDelete }: TaskColumnProps) {
               )}
               <div className="-mr-2 mt-3 flex justify-end gap-1">
                 <Button
+                  id={editButtonId(task.id)}
                   variant="quiet"
                   aria-label={`「${task.title}」を編集`}
                   onClick={() => onEdit(task)}

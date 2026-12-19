@@ -229,6 +229,57 @@ test("削除に失敗すると、確認ダイアログにエラーを表示す�
   );
 });
 
+test("ステータスを変えてカードが別の列に移ると、移動先の編集ボタンにフォーカスする", async () => {
+  const pending = Promise.withResolvers<TaskActionResult>();
+  vi.mocked(editTask).mockReturnValue(pending.promise);
+  const task = buildTask({ title: "買い物" });
+  const { rerender } = render(<TaskBoard tasks={[task]} />);
+
+  await click("「買い物」を編集");
+  await clickInDialog("保存");
+  rerender(<TaskBoard tasks={[{ ...task, status: "in_progress" }]} />);
+  pending.resolve({ ok: true });
+
+  await expectDialogClosed();
+  await waitFor(() =>
+    expect(
+      column("In Progress").getByRole("button", { name: "「買い物」を編集" }),
+    ).toHaveFocus(),
+  );
+});
+
+test("削除してカードが消えると、元の列の見出しにフォーカスする", async () => {
+  const pending = Promise.withResolvers<TaskActionResult>();
+  vi.mocked(removeTask).mockReturnValue(pending.promise);
+  const task = buildTask({ title: "買い物", status: "done" });
+  const { rerender } = render(<TaskBoard tasks={[task]} />);
+
+  await click("「買い物」を削除");
+  await clickInDialog("削除");
+  rerender(<TaskBoard tasks={[]} />);
+  pending.resolve({ ok: true });
+
+  await expectDialogClosed();
+  await waitFor(() =>
+    expect(screen.getByRole("heading", { name: "Done" })).toHaveFocus(),
+  );
+});
+
+test("編集中に他の人がタスクを削除していると、閉じたとき元の列の見出しにフォーカスする", async () => {
+  const { rerender } = render(
+    <TaskBoard tasks={[buildTask({ title: "買い物" })]} />,
+  );
+
+  await click("「買い物」を編集");
+  rerender(<TaskBoard tasks={[]} />);
+  await clickInDialog("キャンセル");
+
+  await expectDialogClosed();
+  await waitFor(() =>
+    expect(screen.getByRole("heading", { name: "Todo" })).toHaveFocus(),
+  );
+});
+
 test("サーバーから新しい一覧を受け取ると、追加・移動・削除が表示に反映される", () => {
   const { rerender } = render(
     <TaskBoard

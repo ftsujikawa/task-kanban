@@ -45,6 +45,23 @@ test("正しい入力で編集すると、保存して一覧を更新する", as
   expect(refresh).toHaveBeenCalledOnce();
 });
 
+test("一部の項目だけで編集すると、その項目だけを保存する", async () => {
+  fetchMock.mockResolvedValue(jsonResponse(200, [{ id }]));
+
+  expect(await editTask(id, { title: " 卵を買う " })).toEqual({ ok: true });
+
+  expect(sentRequest(fetchMock).body).toEqual({ title: "卵を買う" });
+});
+
+test.each([{}, { title: undefined }, { id: "other" }, null, "text"])(
+  "編集できる項目を含まない %j で編集すると、通信せずに失敗を返す",
+  async (changes) => {
+    expect(await editTask(id, changes)).toMatchObject({ ok: false });
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(refresh).not.toHaveBeenCalled();
+  },
+);
+
 test("移動すると、ステータスだけを保存して一覧を更新する", async () => {
   fetchMock.mockResolvedValue(jsonResponse(200, [{ id }]));
 

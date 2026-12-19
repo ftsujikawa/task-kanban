@@ -1,7 +1,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { createSupabaseClient } from "@/lib/supabase/client";
 import type { Database } from "@/lib/supabase/database.types";
-import type { Task, TaskInput } from "@/lib/tasks/task";
+import type { Task, TaskChanges, TaskInput } from "@/lib/tasks/task";
 
 function tasksTable() {
   const client: SupabaseClient<Database> = createSupabaseClient();
@@ -34,7 +34,7 @@ export async function createTask(input: TaskInput): Promise<void> {
 /** Returns false when the task no longer exists. */
 export async function updateTask(
   id: string,
-  changes: Partial<TaskInput>,
+  changes: TaskChanges,
 ): Promise<boolean> {
   const { data, error } = await tasksTable()
     .update(changes)

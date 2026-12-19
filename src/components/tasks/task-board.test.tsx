@@ -210,11 +210,52 @@ test("編集を開くと現在の値が入り、変更して保存すると対�
   await clickInDialog("保存");
 
   await expectDialogClosed();
+  expect(editTask).toHaveBeenCalledExactlyOnceWith(task.id, { title: "掃除" });
+});
+
+test("編集中に他の人がステータスと説明を変えていても、自分が変えたタイトルだけを送る", async () => {
+  const task = buildTask({ title: "買い物", description: "牛乳" });
+  const { rerender } = render(<TaskBoard tasks={[task]} />);
+
+  await click("「買い物」を編集");
+  rerender(
+    <TaskBoard tasks={[{ ...task, description: "卵", status: "done" }]} />,
+  );
+  await userEvent.type(dialog().getByLabelText(/タイトル/), "メモ");
+  await clickInDialog("保存");
+
+  await expectDialogClosed();
   expect(editTask).toHaveBeenCalledExactlyOnceWith(task.id, {
-    title: "掃除",
-    description: "牛乳",
-    status: "todo",
+    title: "買い物メモ",
   });
+});
+
+test("説明を空にして保存すると、空の説明を送る", async () => {
+  const task = buildTask({ title: "買い物", description: "牛乳" });
+  render(<TaskBoard tasks={[task]} />);
+
+  await click("「買い物」を編集");
+  await userEvent.clear(dialog().getByLabelText(/説明/));
+  await clickInDialog("保存");
+
+  await expectDialogClosed();
+  expect(editTask).toHaveBeenCalledExactlyOnceWith(task.id, {
+    description: "",
+  });
+});
+
+test.each([
+  ["何も変えずに", ""],
+  ["末尾に空白だけを足して", "  "],
+])("%s保存すると、通信せずに閉じる", async (_, added) => {
+  render(<TaskBoard tasks={[buildTask({ title: "買い物" })]} />);
+
+  await click("「買い物」を編集");
+  if (added) await userEvent.type(dialog().getByLabelText(/タイトル/), added);
+  await clickInDialog("保存");
+
+  await expectDialogClosed();
+  expect(editTask).not.toHaveBeenCalled();
 });
 
 test.each([
@@ -292,6 +333,10 @@ test("ステータスを変えてカードが別の列に移ると、移動先�
   const { rerender } = render(<TaskBoard tasks={[task]} />);
 
   await click("「買い物」を編集");
+  await userEvent.selectOptions(
+    dialog().getByLabelText("ステータス"),
+    "In Progress",
+  );
   await clickInDialog("保存");
   rerender(<TaskBoard tasks={[{ ...task, status: "in_progress" }]} />);
   pending.resolve({ ok: true });

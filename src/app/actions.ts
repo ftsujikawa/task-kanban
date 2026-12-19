@@ -5,10 +5,11 @@ import { createTask, deleteTask, updateTask } from "@/lib/tasks/repository";
 import {
   isTaskId,
   isTaskStatus,
+  parseTaskChanges,
   parseTaskInput,
   type TaskActionFailure,
   type TaskActionResult,
-  type TaskInput,
+  type TaskChanges,
 } from "@/lib/tasks/task";
 
 // These are public POST endpoints, so every argument is treated as untrusted.
@@ -27,12 +28,13 @@ export async function addTask(value: unknown): Promise<TaskActionResult> {
   return { ok: true };
 }
 
+/** Takes only the changed fields, so edits made by others survive. */
 export async function editTask(
   id: unknown,
   value: unknown,
 ): Promise<TaskActionResult> {
   if (!isTaskId(id)) return invalidId();
-  const parsed = parseTaskInput(value);
+  const parsed = parseTaskChanges(value);
   if (!parsed.ok) return invalidInput(parsed.fieldErrors);
 
   return saveChanges(id, parsed.input, "タスクを保存できませんでした");
@@ -53,7 +55,7 @@ export async function moveTask(
 
 async function saveChanges(
   id: string,
-  changes: Partial<TaskInput>,
+  changes: TaskChanges,
   failureSummary: string,
 ): Promise<TaskActionResult> {
   let isFound: boolean;

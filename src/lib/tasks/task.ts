@@ -44,9 +44,17 @@ const taskInputSchema = z.object({
   status: taskStatusSchema,
 });
 
+/** An edit carries only the fields that changed, and at least one of them. */
+const taskChangesSchema = taskInputSchema
+  .partial()
+  .refine((changes) =>
+    Object.values(changes).some((value) => value !== undefined),
+  );
+
 const taskIdSchema = z.guid();
 
 export type TaskInput = z.infer<typeof taskInputSchema>;
+export type TaskChanges = z.infer<typeof taskChangesSchema>;
 export type TaskFieldErrors = Partial<Record<keyof TaskInput, string>>;
 
 export type TaskActionFailure = {
@@ -56,21 +64,40 @@ export type TaskActionFailure = {
 };
 export type TaskActionResult = { ok: true } | TaskActionFailure;
 
-export type ParsedTaskInput =
-  | { ok: true; input: TaskInput }
+type Parsed<Input> =
+  | { ok: true; input: Input }
   | { ok: false; fieldErrors: TaskFieldErrors };
 
-export function parseTaskInput(value: unknown): ParsedTaskInput {
-  const result = taskInputSchema.safeParse(value);
+export function parseTaskInput(value: unknown): Parsed<TaskInput> {
+  return parse(taskInputSchema, value);
+}
+
+export function parseTaskChanges(value: unknown): Parsed<TaskChanges> {
+  return parse(taskChangesSchema, value);
+}
+
+/** Returns the fields of the input that differ from the task. */
+export function findChanges(task: Task, input: TaskInput): TaskChanges {
+  const fields = Object.keys(input) as (keyof TaskInput)[];
+  return Object.fromEntries(
+    fields
+      .filter((field) => input[field] !== task[field])
+      .map((field) => [field, input[field]]),
+  ) as TaskChanges;
+}
+
+function parse<Input>(schema: z.ZodType<Input>, value: unknown): Parsed<Input> {
+  const result = schema.safeParse(value);
   if (result.success) return { ok: true, input: result.data };
 
-  const { fieldErrors } = z.flattenError(result.error);
+  const { fieldErrors }: { fieldErrors: Record<string, string[] | undefined> } =
+    z.flattenError(result.error);
   return {
     ok: false,
     fieldErrors: Object.fromEntries(
       Object.entries(fieldErrors).map(([name, messages]) => [
         name,
-        messages[0],
+        messages?.[0],
       ]),
     ),
   };

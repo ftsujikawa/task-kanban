@@ -75,7 +75,8 @@ Next.js 16(App Router)+ React 19 + TypeScript(strict)+ Tailwind CSS 4。`@/*` �
 
 - 表示: `page.tsx` → `<Suspense>` → `task-list.tsx`(サーバーで取得)→ `TaskBoard`(クライアント)。一覧はキャッシュせず、クライアントの state にも複製しない。
 - 変更: ダイアログ → `actions.ts` → `repository.ts` → `refresh()`。`refresh()` が同じ往復で最新の一覧を返すので、再読み込みなしで反映される。
-- 入力検証は `task.ts` の `parseTaskInput()` をクライアントとサーバーの両方で使う。文字数の上限は DB の check 制約と揃える。
+- 編集は、フォームを開いた時点から変わった項目だけを `findChanges()` で選んで送る。他の人が変えた別の項目を上書きしないため。変更がなければ通信せずに閉じる。
+- 入力検証は `task.ts` の `parseTaskInput()` をクライアントとサーバーの両方で使い、編集の Server Action だけは一部の項目を受け取る `parseTaskChanges()` を使う。文字数の上限は DB の check 制約と揃える。
 - Server Action は外部から直接呼べるため、引数は `unknown` として検証する。DB エラーの詳細は画面に返さず、サーバーのログに残す。
 - Server Action は例外を投げず、`TaskActionResult`(`{ ok: true }` か `{ ok: false, message, fieldErrors? }`)を返す。対象がすでに削除されていた場合、編集は失敗として一覧を更新し、削除は成功として扱う。
 - `task-list.tsx` の `await connection()` は消さない。ビルド時の事前レンダリングをここで止め、中断が取得エラーとして扱われるのを防いでいる。
@@ -100,7 +101,7 @@ Next.js 16(App Router)+ React 19 + TypeScript(strict)+ Tailwind CSS 4。`@/*` �
 ### ドラッグ&ドロップ
 
 - `@dnd-kit/core` を使う。全体の設定は `task-drag-area.tsx`、列の判定・キー操作・読み上げ文は `drag-options.ts`、保存と表示は `use-task-move.ts` にある。
-- 保存は `moveTask()` でステータスだけを更新する。`editTask()` を使うと、他の人が直したタイトルや説明を古い内容で上書きしてしまう。
+- 保存は `moveTask()` でステータスだけを更新する。他の人が直したタイトルや説明を上書きしないため。
 - 離した直後の表示は `useOptimistic` で先に変え、失敗したら元の列に戻して `FailureAlert` を出す。
 - マウスはカード全体を 8px 動かすと、タッチは長押し(250ms)で始まる。短いタッチはスクロールになる。キーボードは移動ボタンだけが反応し、矢印キーで隣の列へ移る。
 - `DndContext` の `id` は消さない。サーバーとブラウザで ID がずれて、ハイドレーションのエラーになる。

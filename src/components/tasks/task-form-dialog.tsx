@@ -12,7 +12,13 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { parseTaskInput, type Task } from "@/lib/tasks/task";
+import {
+  findChanges,
+  parseTaskInput,
+  type Task,
+  type TaskActionResult,
+  type TaskInput,
+} from "@/lib/tasks/task";
 
 type TaskFormDialogProps = {
   /** The task to edit. Adds a new one when omitted. */
@@ -20,6 +26,18 @@ type TaskFormDialogProps = {
   finalFocus: () => HTMLElement | null;
   onClosed: () => void;
 };
+
+/** The task is the one shown when the form opened, not the latest version. */
+async function save(
+  task: Task | undefined,
+  input: TaskInput,
+): Promise<TaskActionResult> {
+  if (!task) return addTask(input);
+
+  const changes = findChanges(task, input);
+  if (Object.keys(changes).length === 0) return { ok: true };
+  return editTask(task.id, changes);
+}
 
 export function TaskFormDialog({
   task,
@@ -43,7 +61,7 @@ export function TaskFormDialog({
       });
       return;
     }
-    run(() => (task ? editTask(task.id, parsed.input) : addTask(parsed.input)));
+    run(() => save(task, parsed.input));
   }
 
   return (

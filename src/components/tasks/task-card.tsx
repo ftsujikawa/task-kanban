@@ -87,10 +87,13 @@ export function TaskCard({ task, onEdit, onDelete }: TaskCardProps) {
   );
 }
 
-/** The copy that follows the pointer. The card itself stays in its column. */
+/**
+ * The copy that follows the pointer. The card itself stays in its column. It is
+ * see-through so it does not hide the line that shows where it would land.
+ */
 export function TaskCardPreview({ task }: { task: Task }) {
   return (
-    <Card aria-hidden size="sm" className="cursor-grabbing shadow-md">
+    <Card aria-hidden size="sm" className="cursor-grabbing opacity-70 shadow-md">
       <CardHeader>
         <CardTitle className="min-w-0 pt-1 wrap-anywhere">
           {task.title}

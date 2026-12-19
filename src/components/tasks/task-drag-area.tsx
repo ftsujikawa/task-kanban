@@ -11,13 +11,14 @@ import {
 import { useState, type ReactNode } from "react";
 import {
   buildAnnouncements,
-  detectColumn,
-  findStatus,
-  moveByColumn,
+  detectPlace,
+  findPlace,
+  moveByPlace,
   SCREEN_READER_INSTRUCTIONS,
 } from "@/components/tasks/drag-options";
 import { TaskCardPreview } from "@/components/tasks/task-card";
-import type { Task, TaskStatus } from "@/lib/tasks/task";
+import { isCurrentPlace, type TaskPlace } from "@/lib/tasks/order";
+import type { Task } from "@/lib/tasks/task";
 
 // A short move or a quick tap stays a click, and a swipe still scrolls.
 const MOUSE_ACTIVATION = { distance: 8 };
@@ -25,7 +26,7 @@ const TOUCH_ACTIVATION = { delay: 250, tolerance: 8 };
 
 export type TaskMove = {
   task: Task;
-  status: TaskStatus;
+  place: TaskPlace;
   isKeyboard: boolean;
 };
 
@@ -36,7 +37,7 @@ type TaskDragAreaProps = {
   children: ReactNode;
 };
 
-/** Lets the cards inside be dropped on another column. */
+/** Lets the cards inside be dropped at another place on the board. */
 export function TaskDragArea({
   tasks,
   onDragStart,
@@ -49,7 +50,7 @@ export function TaskDragArea({
     useSensor(MouseSensor, { activationConstraint: MOUSE_ACTIVATION }),
     useSensor(TouchSensor, { activationConstraint: TOUCH_ACTIVATION }),
     useSensor(KeyboardSensor, {
-      coordinateGetter: moveByColumn,
+      coordinateGetter: moveByPlace(tasks),
       scrollBehavior: "auto",
     }),
   );
@@ -57,11 +58,11 @@ export function TaskDragArea({
   function handleDragEnd({ active, over, activatorEvent }: DragEndEvent): void {
     setActiveId(null);
     const task = tasks.find(({ id }) => id === active.id);
-    const status = findStatus(over?.id);
-    if (!task || !status || status === task.status) return;
+    const place = findPlace(tasks, over?.id);
+    if (!task || !place || isCurrentPlace(tasks, task.id, place)) return;
     onMove({
       task,
-      status,
+      place,
       isKeyboard: activatorEvent instanceof KeyboardEvent,
     });
   }
@@ -71,7 +72,7 @@ export function TaskDragArea({
       // Without a fixed id the server and the browser generate different ones.
       id="task-board"
       sensors={sensors}
-      collisionDetection={detectColumn}
+      collisionDetection={detectPlace}
       accessibility={{
         announcements: buildAnnouncements(tasks),
         screenReaderInstructions: SCREEN_READER_INSTRUCTIONS,

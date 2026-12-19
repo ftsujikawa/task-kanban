@@ -4,6 +4,7 @@ import {
   createTask,
   deleteTask,
   listTasks,
+  moveTask,
   updateTask,
 } from "@/lib/tasks/repository";
 import type { TaskInput } from "@/lib/tasks/task";
@@ -30,7 +31,7 @@ beforeEach(() => {
 
 afterEach(unstubSupabaseFetch);
 
-test("一覧を取得すると、作成日時の古い順に要求してタスクを返す", async () => {
+test("一覧を取得すると、並び順どおりに要求してタスクを返す", async () => {
   const tasks = [buildTask()];
   fetchMock.mockResolvedValue(jsonResponse(200, tasks));
 
@@ -39,7 +40,7 @@ test("一覧を取得すると、作成日時の古い順に要求してタス�
   const { method, url } = sentRequest(fetchMock);
   expect(method).toBe("GET");
   expect(url.pathname).toBe("/rest/v1/tasks");
-  expect(url.searchParams.get("order")).toBe("created_at.asc,id.asc");
+  expect(url.searchParams.get("order")).toBe("position.asc");
 });
 
 test("タスクが0件なら、空の一覧を返す", async () => {
@@ -76,6 +77,30 @@ test("更新対象が存在しなければ、falseを返す", async () => {
   expect(await updateTask(id, input)).toBe(false);
 });
 
+test.each([
+  ["別のタスクの前", "22222222-2222-4222-8222-222222222222"],
+  ["末尾", null],
+])("%sに移動すると、ステータスと移動先を渡してtrueを返す", async (_, beforeId) => {
+  fetchMock.mockResolvedValue(jsonResponse(200, true));
+
+  expect(await moveTask(id, { status: "done", beforeId })).toBe(true);
+
+  const { method, url, body } = sentRequest(fetchMock);
+  expect(method).toBe("POST");
+  expect(url.pathname).toBe("/rest/v1/rpc/move_task");
+  expect(body).toEqual({
+    task_id: id,
+    new_status: "done",
+    ...(beforeId && { before_id: beforeId }),
+  });
+});
+
+test("移動対象が存在しなければ、falseを返す", async () => {
+  fetchMock.mockResolvedValue(jsonResponse(200, false));
+
+  expect(await moveTask(id, { status: "done", beforeId: null })).toBe(false);
+});
+
 test("削除すると、指定したIDだけを削除する", async () => {
   fetchMock.mockResolvedValue(new Response(null, { status: 204 }));
 
@@ -90,6 +115,7 @@ test.each([
   ["一覧取得", () => listTasks()],
   ["追加", () => createTask(input)],
   ["更新", () => updateTask(id, input)],
+  ["移動", () => moveTask(id, { status: "done", beforeId: null })],
   ["削除", () => deleteTask(id)],
 ])("%sでDBがエラーを返したら、原因を含む例外を投げる", async (_, run) => {
   fetchMock.mockResolvedValue(permissionDenied());

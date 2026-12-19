@@ -23,6 +23,7 @@ export type Database = {
           created_at: string
           description: string
           id: string
+          position: number
           status: Database["public"]["Enums"]["task_status"]
           title: string
         }
@@ -31,6 +32,7 @@ export type Database = {
           created_at?: string
           description?: string
           id?: string
+          position?: number
           status?: Database["public"]["Enums"]["task_status"]
           title: string
         }
@@ -38,6 +40,7 @@ export type Database = {
           created_at?: string
           description?: string
           id?: string
+          position?: number
           status?: Database["public"]["Enums"]["task_status"]
           title?: string
         }
@@ -48,7 +51,14 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
-      [_ in never]: never
+      move_task: {
+        Args: {
+          before_id?: string
+          new_status: Database["public"]["Enums"]["task_status"]
+          task_id: string
+        }
+        Returns: boolean
+      }
     }
     Enums: {
       task_status: "todo" | "in_progress" | "done"

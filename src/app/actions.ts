@@ -1,7 +1,12 @@
 "use server";
 
 import { refresh } from "next/cache";
-import { createTask, deleteTask, updateTask } from "@/lib/tasks/repository";
+import {
+  createTask,
+  deleteTask,
+  moveTask as saveMove,
+  updateTask,
+} from "@/lib/tasks/repository";
 import {
   isTaskId,
   isTaskStatus,
@@ -9,7 +14,6 @@ import {
   parseTaskInput,
   type TaskActionFailure,
   type TaskActionResult,
-  type TaskChanges,
 } from "@/lib/tasks/task";
 
 // These are public POST endpoints, so every argument is treated as untrusted.
@@ -37,30 +41,37 @@ export async function editTask(
   const parsed = parseTaskChanges(value);
   if (!parsed.ok) return invalidInput(parsed.fieldErrors);
 
-  return saveChanges(id, parsed.input, "タスクを保存できませんでした");
+  return saveExisting(
+    () => updateTask(id, parsed.input),
+    "タスクを保存できませんでした",
+  );
 }
 
-/** Changes only the status, so edits made by others in the meantime survive. */
+/** Puts the task right before another one, or last in the column when null. */
 export async function moveTask(
   id: unknown,
   status: unknown,
+  beforeId: unknown,
 ): Promise<TaskActionResult> {
   if (!isTaskId(id)) return invalidId();
-  if (!isTaskStatus(status)) {
+  if (!isTaskStatus(status) || (beforeId !== null && !isTaskId(beforeId))) {
     return { ok: false, message: "移動先の指定が正しくありません。" };
   }
 
-  return saveChanges(id, { status }, "タスクを移動できませんでした");
+  return saveExisting(
+    () => saveMove(id, { status, beforeId }),
+    "タスクを移動できませんでした",
+  );
 }
 
-async function saveChanges(
-  id: string,
-  changes: TaskChanges,
+/** The save resolves to false when the task no longer exists. */
+async function saveExisting(
+  save: () => Promise<boolean>,
   failureSummary: string,
 ): Promise<TaskActionResult> {
   let isFound: boolean;
   try {
-    isFound = await updateTask(id, changes);
+    isFound = await save();
   } catch (error) {
     return unexpectedFailure(error, failureSummary);
   }

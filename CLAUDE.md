@@ -27,7 +27,7 @@ src/
 │   └── ui/            # shadcn/ui の部品(CLI で追加)
 ├── lib/
 │   ├── supabase/      # クライアント、接続確認、DB の型定義
-│   └── tasks/         # タスクの型と入力検証(task.ts)、DB 操作(repository.ts)
+│   └── tasks/         # タスクの型と入力検証(task.ts)、並び順(order.ts)、DB 操作(repository.ts)
 └── test/              # テスト共通の部品
 supabase/migrations/   # 適用済みマイグレーションの SQL
 ```
@@ -53,7 +53,7 @@ npx shadcn@latest add <部品名>             # shadcn/ui の部品を追加
 
 ## 現状
 
-タスクの一覧・追加・編集・削除と、編集フォームまたはドラッグ&ドロップでのステータス変更まで実装済み。ログインはなく、全員が同じタスクを共有する(URL や公開キーを知る人は誰でも読み書きできる)。手動の並べ替え、他の人の変更のリアルタイム反映は未実装。
+タスクの一覧・追加・編集・削除と、編集フォームまたはドラッグ&ドロップでのステータス変更、ドラッグ&ドロップでの並べ替えまで実装済み。ログインはなく、全員が同じタスクを共有する(URL や公開キーを知る人は誰でも読み書きできる)。他の人の変更のリアルタイム反映は未実装。
 
 ## アーキテクチャ
 
@@ -83,10 +83,12 @@ Next.js 16(App Router)+ React 19 + TypeScript(strict)+ Tailwind CSS 4。`@/*` �
 
 ### tasks テーブル
 
-定義は `supabase/migrations/` の `create_tasks` を参照。
+定義は `supabase/migrations/` を参照。
 
 - `status` は enum `task_status`。画面の列の順序は enum の定義順(`TASK_STATUSES`)に従い、表示名は `TASK_STATUS_LABELS` で決まる。
-- 並び順は `created_at` の昇順(同時刻は `id` 順)。並べ替え用の列と更新日時の列はない。
+- 並び順は `position` の昇順。値は全列を通して重複せず、新しいタスクは連番で末尾に入る。更新日時の列はない。
+- 並べ替えは DB の関数 `move_task()` で行い、`position` を直接更新しない。前後の値の中間を取るため型は `numeric` で、同時の移動で値が重ならないように1件ずつ処理する。JavaScript では桁が落ちるので、`position` を計算や比較に使わない。
+- 編集フォームでステータスを変えたときは `position` を変えないので、移動先の列の途中に入ることがある。
 - 権限は `anon` の select / insert / update / delete だけ。`authenticated` には何も許可していないため、ログイン機能を追加するときは `grant` とポリシーの追加が必要。
 - 項目を追加するときは、マイグレーション → 型の更新 → `task.ts` の `taskInputSchema` → `task-fields.tsx` と `task-card.tsx` → `src/test/supabase.ts` の `buildTask()` の順に揃える。
 
@@ -100,12 +102,14 @@ Next.js 16(App Router)+ React 19 + TypeScript(strict)+ Tailwind CSS 4。`@/*` �
 
 ### ドラッグ&ドロップ
 
-- `@dnd-kit/core` を使う。全体の設定は `task-drag-area.tsx`、列の判定・キー操作・読み上げ文は `drag-options.ts`、保存と表示は `use-task-move.ts` にある。
-- 保存は `moveTask()` でステータスだけを更新する。他の人が直したタイトルや説明を上書きしないため。
-- 離した直後の表示は `useOptimistic` で先に変え、失敗したら元の列に戻して `FailureAlert` を出す。
-- マウスはカード全体を 8px 動かすと、タッチは長押し(250ms)で始まる。短いタッチはスクロールになる。キーボードは移動ボタンだけが反応し、矢印キーで隣の列へ移る。
+- `@dnd-kit/core` を使う。全体の設定は `task-drag-area.tsx`、位置の判定・キー操作・読み上げ文は `drag-options.ts`、保存と表示は `use-task-move.ts` にある。
+- 保存は `moveTask()` でステータスと位置だけを更新する。他の人が直したタイトルや説明を上書きしないため。
+- 移動先は「どのカードの前か」(`TaskPlace`)で表し、末尾は `beforeId: null`。画面の先行表示は `order.ts` の `placeTask()`、保存は `move_task()` が並べるので、規則を変えるときは両方を揃える。
+- 移動中は差し込み位置を線で示すだけで、ほかのカードは動かさない。
+- 離した直後の表示は `useOptimistic` で先に変え、失敗したら元の位置に戻して `FailureAlert` を出す。
+- マウスはカード全体を 8px 動かすと、タッチは長押し(250ms)で始まる。短いタッチはスクロールになる。キーボードは移動ボタンだけが反応し、上下の矢印キーで順番、左右で列を選ぶ。
 - `DndContext` の `id` は消さない。サーバーとブラウザで ID がずれて、ハイドレーションのエラーになる。
-- カードは列を移ると作り直されるため、キーボードで動かした後のフォーカスは `useFocusOnMovedCard()` が移動先で戻す。
+- カードは移動すると DOM 上でも動いてフォーカスを失うため、キーボードで動かした後のフォーカスは `useFocusOnMovedCard()` が移動先で戻す。
 
 ### Supabase
 

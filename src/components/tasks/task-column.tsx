@@ -5,9 +5,12 @@ import {
   CircleDotIcon,
   type LucideIcon,
 } from "lucide-react";
+import type { ReactNode } from "react";
+import { findPlace } from "@/components/tasks/drag-options";
 import { TaskCard, type TaskHandlers } from "@/components/tasks/task-card";
 import { Badge } from "@/components/ui/badge";
 import { Empty, EmptyDescription } from "@/components/ui/empty";
+import { isCurrentPlace } from "@/lib/tasks/order";
 import {
   TASK_STATUS_LABELS,
   type Task,
@@ -36,8 +39,12 @@ type TaskColumnProps = TaskHandlers & {
 
 export function TaskColumn({ status, tasks, ...handlers }: TaskColumnProps) {
   const headingId = columnHeadingId(status);
-  const { active, isOver, setNodeRef } = useDroppable({ id: status });
-  const isDropTarget = isOver && !tasks.some(({ id }) => id === active?.id);
+  const { active, over, setNodeRef } = useDroppable({ id: status });
+  const activeId = String(active?.id);
+  const place = findPlace(tasks, over?.id);
+  const isDropTarget =
+    place?.status === status && !isCurrentPlace(tasks, activeId, place);
+  const isFromOutside = !tasks.some(({ id }) => id === activeId);
   const { Icon, color } = STATUS_ICONS[status];
 
   return (
@@ -46,7 +53,7 @@ export function TaskColumn({ status, tasks, ...handlers }: TaskColumnProps) {
       aria-labelledby={headingId}
       className={cn(
         "min-w-0 rounded-2xl bg-muted/60 p-3 transition-shadow dark:bg-muted/30",
-        isDropTarget && "ring-2 ring-foreground/30",
+        isDropTarget && isFromOutside && "ring-2 ring-foreground/30",
       )}
     >
       <div className="mb-3 flex items-center gap-2 px-1">
@@ -69,13 +76,46 @@ export function TaskColumn({ status, tasks, ...handlers }: TaskColumnProps) {
         </Empty>
       ) : (
         <ul className="space-y-2.5">
-          {tasks.map((task) => (
-            <li key={task.id}>
+          {tasks.map((task, index) => (
+            <TaskItem key={task.id} task={task}>
+              {isDropTarget && place.beforeId === task.id && (
+                <DropLine className="-top-1.5" />
+              )}
               <TaskCard task={task} {...handlers} />
-            </li>
+              {isDropTarget &&
+                place.beforeId === null &&
+                index === tasks.length - 1 && (
+                  <DropLine className="-bottom-1.5" />
+                )}
+            </TaskItem>
           ))}
         </ul>
       )}
     </section>
+  );
+}
+
+function TaskItem({ task, children }: { task: Task; children: ReactNode }) {
+  const { setNodeRef } = useDroppable({
+    id: task.id,
+    data: { status: task.status },
+  });
+  return (
+    <li ref={setNodeRef} className="relative">
+      {children}
+    </li>
+  );
+}
+
+/** Shows between which cards the dragged one would land. */
+function DropLine({ className }: { className: string }) {
+  return (
+    <div
+      aria-hidden
+      className={cn(
+        "pointer-events-none absolute inset-x-1 h-0.5 rounded-full bg-foreground/60",
+        className,
+      )}
+    />
   );
 }

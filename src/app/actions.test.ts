@@ -15,6 +15,7 @@ vi.mock("next/cache", () => ({ refresh: vi.fn() }));
 
 const input = { title: "牛乳を買う", description: "", status: "todo" };
 const { id } = buildTask();
+const otherId = "22222222-2222-4222-8222-222222222222";
 let fetchMock: ReturnType<typeof stubSupabaseFetch>;
 
 beforeEach(() => {
@@ -62,19 +63,26 @@ test.each([{}, { title: undefined }, { id: "other" }, null, "text"])(
   },
 );
 
-test("移動すると、ステータスだけを保存して一覧を更新する", async () => {
-  fetchMock.mockResolvedValue(jsonResponse(200, [{ id }]));
+test.each([
+  ["別のタスクの前", otherId, { before_id: otherId }],
+  ["末尾", null, {}],
+])("%sに移動すると、位置を保存して一覧を更新する", async (_, beforeId, sent) => {
+  fetchMock.mockResolvedValue(jsonResponse(200, true));
 
-  expect(await moveTask(id, "done")).toEqual({ ok: true });
+  expect(await moveTask(id, "done", beforeId)).toEqual({ ok: true });
 
-  expect(sentRequest(fetchMock).body).toEqual({ status: "done" });
+  expect(sentRequest(fetchMock).body).toEqual({
+    task_id: id,
+    new_status: "done",
+    ...sent,
+  });
   expect(refresh).toHaveBeenCalledOnce();
 });
 
 test.each(["", "archived", null, { status: "done" }])(
   "不正なステータス %j に移動すると、通信せずに失敗を返す",
   async (status) => {
-    expect(await moveTask(id, status)).toEqual({
+    expect(await moveTask(id, status, null)).toEqual({
       ok: false,
       message: expect.any(String),
     });
@@ -105,7 +113,9 @@ test.each([
 
 test.each([
   ["編集", () => editTask("not-a-uuid", input)],
-  ["移動", () => moveTask("not-a-uuid", "done")],
+  ["移動", () => moveTask("not-a-uuid", "done", null)],
+  ["移動(移動先)", () => moveTask(id, "done", "not-a-uuid")],
+  ["移動(移動先が文字列以外)", () => moveTask(id, "done", { id })],
   ["削除", () => removeTask("not-a-uuid")],
   ["削除(文字列以外)", () => removeTask({ id })],
 ])("不正なIDで%sすると、通信せずに失敗を返す", async (_, run) => {
@@ -114,10 +124,10 @@ test.each([
 });
 
 test.each([
-  ["編集", () => editTask(id, input)],
-  ["移動", () => moveTask(id, "done")],
-])("%s対象が既に削除されていたら、その旨を返して一覧を更新する", async (_, run) => {
-  fetchMock.mockResolvedValue(jsonResponse(200, []));
+  ["編集", [], () => editTask(id, input)],
+  ["移動", false, () => moveTask(id, "done", null)],
+])("%s対象が既に削除されていたら、その旨を返して一覧を更新する", async (_, body, run) => {
+  fetchMock.mockResolvedValue(jsonResponse(200, body));
 
   expect(await run()).toEqual({
     ok: false,
@@ -129,7 +139,7 @@ test.each([
 test.each([
   ["追加", () => addTask(input)],
   ["編集", () => editTask(id, input)],
-  ["移動", () => moveTask(id, "done")],
+  ["移動", () => moveTask(id, "done", null)],
   ["削除", () => removeTask(id)],
 ])("%s中にDBエラーが起きたら、詳細を伏せて失敗を返す", async (_, run) => {
   fetchMock.mockResolvedValue(permissionDenied());

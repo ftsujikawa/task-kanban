@@ -3,25 +3,24 @@ import { moveTask } from "@/app/actions";
 import { moveHandleId } from "@/components/tasks/task-card";
 import type { TaskMove } from "@/components/tasks/task-drag-area";
 import { useTaskAction } from "@/components/tasks/use-task-action";
-import type { Task, TaskStatus } from "@/lib/tasks/task";
+import { placeTask } from "@/lib/tasks/order";
+import type { Task } from "@/lib/tasks/task";
 
-type StatusChange = { id: Task["id"]; status: TaskStatus };
-
-function applyChange(tasks: Task[], { id, status }: StatusChange): Task[] {
-  return tasks.map((task) => (task.id === id ? { ...task, status } : task));
-}
-
-/** Shows a moved card in its new column right away, and back if saving fails. */
+/** Shows a moved card in its new place right away, and back if saving fails. */
 export function useTaskMove(tasks: Task[]) {
-  const [visibleTasks, showChange] = useOptimistic(tasks, applyChange);
-  const { failure, setFailure, run } = useTaskAction(() => {});
-  const keepFocus = useFocusOnMovedCard(visibleTasks);
+  const [visibleTasks, showMove] = useOptimistic(
+    tasks,
+    (current, { task, place }: TaskMove) => placeTask(current, task.id, place),
+  );
+  const { isPending, failure, setFailure, run } = useTaskAction(() => {});
+  const keepFocus = useFocusOnMovedCard(visibleTasks, isPending);
 
-  function move({ task, status, isKeyboard }: TaskMove): void {
+  function move(taskMove: TaskMove): void {
+    const { task, place, isKeyboard } = taskMove;
     keepFocus(isKeyboard ? task.id : null);
     run(() => {
-      showChange({ id: task.id, status });
-      return moveTask(task.id, status);
+      showMove(taskMove);
+      return moveTask(task.id, place.status, place.beforeId);
     });
   }
 
@@ -29,24 +28,24 @@ export function useTaskMove(tasks: Task[]) {
 }
 
 /**
- * A card that changes columns is mounted again, which drops the focus of its
- * move handle. Returns a function that keeps the focus on the given card, or
- * stops doing so when given null.
+ * Moving a card in the DOM drops the focus of its move handle. Returns a
+ * function that keeps the focus on the given card until the move is saved or
+ * taken back, or stops doing so when given null.
  */
-function useFocusOnMovedCard(visibleTasks: Task[]) {
-  const handleRef = useRef<HTMLElement | null>(null);
+function useFocusOnMovedCard(visibleTasks: Task[], isPending: boolean) {
+  const taskIdRef = useRef<Task["id"] | null>(null);
 
   useLayoutEffect(() => {
-    const handle = handleRef.current;
-    if (!handle || handle.isConnected) return;
+    const taskId = taskIdRef.current;
+    if (taskId === null) return;
 
-    const isFocusLost = document.activeElement === document.body;
-    handleRef.current = isFocusLost ? document.getElementById(handle.id) : null;
-    handleRef.current?.focus();
-  }, [visibleTasks]);
+    if (document.activeElement === document.body) {
+      document.getElementById(moveHandleId(taskId))?.focus();
+    }
+    if (!isPending) taskIdRef.current = null;
+  }, [visibleTasks, isPending]);
 
   return (taskId: Task["id"] | null) => {
-    handleRef.current =
-      taskId === null ? null : document.getElementById(moveHandleId(taskId));
+    taskIdRef.current = taskId;
   };
 }

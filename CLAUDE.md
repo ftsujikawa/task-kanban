@@ -41,7 +41,7 @@ npx vitest run -t "renders the main heading"  # テスト名で絞り込み
 
 ## 現状
 
-カンバンアプリの予定だが、`src/app/` はまだ `create-next-app` の初期画面のまま。タスクのデータモデル、永続化、状態管理は未決定。
+カンバンアプリの予定だが、`src/app/` はまだ `create-next-app` の初期画面のまま。Supabase への接続設定は済んでいるが、テーブルは未作成。タスクのデータモデルと状態管理は未決定。
 
 ## アーキテクチャ
 
@@ -58,6 +58,16 @@ Next.js 16(App Router)+ React 19 + TypeScript(strict)+ Tailwind CSS 4。`@/*` �
 - リンクのプリフェッチはルートごとに共有される App Shell のみ。`params` / `searchParams` に依存する内容は遷移後に解決される。
 
 詳細は `node_modules/next/dist/docs/app/getting-started/caching.md` と `node_modules/next/dist/docs/app/guides/preserving-ui-state.md` を参照。
+
+### Supabase
+
+- 環境変数は `NEXT_PUBLIC_SUPABASE_URL` と `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`。キーを増やすときは `.env.example` にも追記する。実際の値は `.env.local` にあり、Claude Code からの読み取りは `.claude/settings.json` で禁止している。
+- `NEXT_PUBLIC_` の値はビルド時に埋め込まれ、ブラウザにも公開される。値を変えたら再ビルドが必要。秘密キー(`sb_secret_...`)にはこの接頭辞を付けない。
+- 公開キーは誰でも使える前提なので、テーブルを作るときは必ず RLS を有効にし、ポリシーを設定する。
+- クライアントは `src/lib/supabase/client.ts` の `createSupabaseClient()` で作る。セッションを保存しない設定なので、ログイン機能を追加するときは見直しが必要。
+- サーバー起動時に `src/instrumentation.ts` が接続を確認し、失敗時だけ `[Supabase] 接続失敗: <理由>` を出力する。何も出なければ正常。失敗してもサーバーは起動する。
+- 接続確認(`src/lib/supabase/connection.ts`)は、存在しないテーブル `_connection_check` への問い合わせに `PGRST205` が返れば成功とみなす。このテーブルは作成しない。
+- Supabase MCP(`.mcp.json`)はリモートのプロジェクト `task-kanban` を直接操作する。ローカル環境は未導入。
 
 ### スタイル
 
@@ -97,3 +107,27 @@ Next.js 16(App Router)+ React 19 + TypeScript(strict)+ Tailwind CSS 4。`@/*` �
 ## MCP活用ルール
 - Next.js・Supabase・Vitestなどの最新仕様はContext7 MCPを使って公式ドキュメントを確認してください
 
+## Supabase
+
+### 環境変数
+
+`.env.example`に定義。実際の値は`.env.local`に設定。
+
+|関数名|説明|
+|----------|--------|
+|`NEXT_PUBLIC_SUPABASE_URL`|Supabase プロジェクトURL|
+|`NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`|Publishable key(`sb_publishable_...`形式)|
+
+**注意**：REST APIに直接`apikey`ヘッダーで渡しても認証されないため、必ず`@supabase/supabase-js`クライアント経由でアクセスすること。
+
+### クライアント
+
+|ファイル|用途|
+|-------|-----|
+|`@/lib/supabase/client`|ブラウザ用(`createBrowserClient`)|
+|`@/lib/supabase/server`|サーバー用(`createServerCkuebt` + cookie管理)|
+
+どちらも`createClient()`をエクスポート。サーバー用`async`関数(`await cookies()`のため)。
+
+### MCP
+Supabase MCPサーバーが利用可能。プロジェクト操作（マイグレーション適用、SQL実行、Edge Functions等）に使用する。

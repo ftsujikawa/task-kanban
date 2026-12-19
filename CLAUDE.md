@@ -17,11 +17,17 @@ Next.js + Supabaseで構築し、Vercelにデプロイする。
 - Vercel（デプロイ）
 
 ## ディレクトリ構成
+
+```
 src/
-└── app/　　　　　　# ページとレイアウト
-　　├── page.tsx　　# トップページ
-　　├── layout.tsx　# 共通レイアウト
-　　└── globals.css # グローバルスタイル
+├── app/               # ページ、レイアウト、Server Action(actions.ts)
+├── components/tasks/  # カンバンの画面部品
+├── lib/
+│   ├── supabase/      # クライアント、接続確認、DB の型定義
+│   └── tasks/         # タスクの型と入力検証(task.ts)、DB 操作(repository.ts)
+└── test/              # テスト共通の部品
+supabase/migrations/   # 適用済みマイグレーションの SQL
+```
 
 ## コマンド
 
@@ -36,12 +42,12 @@ npm run test:watch     # 監視モード
 npm run test:coverage  # カバレッジ付き(src/ 全体が対象)
 
 npx vitest run src/app/page.test.tsx       # 単一ファイル
-npx vitest run -t "renders the main heading"  # テスト名で絞り込み
+npx vitest run -t "削除を確定すると"         # テスト名で絞り込み
 ```
 
 ## 現状
 
-カンバンアプリの予定だが、`src/app/` はまだ `create-next-app` の初期画面のまま。Supabase への接続設定は済んでいるが、テーブルは未作成。タスクのデータモデルと状態管理は未決定。
+タスクの一覧・追加・編集・削除と、編集フォームでのステータス変更まで実装済み。ログインはなく、全員が同じタスクを共有する(URL や公開キーを知る人は誰でも読み書きできる)。ドラッグ&ドロップ、手動の並べ替え、他の人の変更のリアルタイム反映は未実装。
 
 ## アーキテクチャ
 
@@ -59,6 +65,30 @@ Next.js 16(App Router)+ React 19 + TypeScript(strict)+ Tailwind CSS 4。`@/*` �
 
 詳細は `node_modules/next/dist/docs/app/getting-started/caching.md` と `node_modules/next/dist/docs/app/guides/preserving-ui-state.md` を参照。
 
+### タスクのデータの流れ
+
+- 表示: `page.tsx` → `<Suspense>` → `task-list.tsx`(サーバーで取得)→ `TaskBoard`(クライアント)。一覧はキャッシュせず、クライアントの state にも複製しない。
+- 変更: ダイアログ → `actions.ts` → `repository.ts` → `refresh()`。`refresh()` が同じ往復で最新の一覧を返すので、再読み込みなしで反映される。
+- 入力検証は `task.ts` の `parseTaskInput()` をクライアントとサーバーの両方で使う。文字数の上限は DB の check 制約と揃える。
+- Server Action は外部から直接呼べるため、引数は `unknown` として検証する。DB エラーの詳細は画面に返さず、サーバーのログに残す。
+- Server Action は例外を投げず、`TaskActionResult`(`{ ok: true }` か `{ ok: false, message, fieldErrors? }`)を返す。対象がすでに削除されていた場合、編集は失敗として一覧を更新し、削除は成功として扱う。
+- `task-list.tsx` の `await connection()` は消さない。ビルド時の事前レンダリングをここで止め、中断が取得エラーとして扱われるのを防いでいる。
+
+### tasks テーブル
+
+定義は `supabase/migrations/` の `create_tasks` を参照。
+
+- `status` は enum `task_status`。画面の列の順序は enum の定義順(`TASK_STATUSES`)に従い、表示名は `TASK_STATUS_LABELS` で決まる。
+- 並び順は `created_at` の昇順(同時刻は `id` 順)。並べ替え用の列と更新日時の列はない。
+- 権限は `anon` の select / insert / update / delete だけ。`authenticated` には何も許可していないため、ログイン機能を追加するときは `grant` とポリシーの追加が必要。
+- 項目を追加するときは、マイグレーション → 型の更新 → `task.ts` の `taskInputSchema` → `task-form-dialog.tsx` と `task-board.tsx` → `src/test/supabase.ts` の `buildTask()` の順に揃える。
+
+### ダイアログ
+
+- 新しいダイアログは `modal.tsx` の `Modal`、`use-task-action.ts` の `useTaskAction()`、`button.tsx` の `Button` を組み合わせて作る。`Modal` はマウント中だけ開く作りなので、開閉は親の条件付きレンダリングで行う。
+- `Modal` の `onClose` にある `open` の確認は消さない。開発時の Strict Mode では開いた直後に close イベントが届くため、消すとダイアログがすぐ閉じる。
+- `useTaskAction()` は `await` の後の state 更新を `startTransition` で包み直している。ダイアログを閉じるのと一覧の更新を同時に表示するため。
+
 ### Supabase
 
 - 環境変数は `NEXT_PUBLIC_SUPABASE_URL`(プロジェクト URL)と `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`(`sb_publishable_...` 形式の公開キー)。キーを増やすときは `.env.example` にも追記する。実際の値は `.env.local` にあり、Claude Code からの読み取りは `.claude/settings.json` で禁止している。
@@ -68,6 +98,8 @@ Next.js 16(App Router)+ React 19 + TypeScript(strict)+ Tailwind CSS 4。`@/*` �
 - サーバー起動時に `src/instrumentation.ts` が接続を確認し、失敗時だけ `[Supabase] 接続失敗: <理由>` を出力する。何も出なければ正常。失敗してもサーバーは起動する。
 - 接続確認(`src/lib/supabase/connection.ts`)は、存在しないテーブル `_connection_check` への問い合わせに `PGRST205` が返れば成功とみなす。このテーブルは作成しない。
 - マイグレーションの適用や SQL の実行には Supabase MCP(`.mcp.json`)を使う。リモートのプロジェクト `task-kanban` を直接操作する点に注意。ローカル環境は未導入。
+- スキーマを変えたら、同じ SQL を `supabase/migrations/<version>_<名前>.sql` に残し、MCP の `generate_typescript_types` で `src/lib/supabase/database.types.ts` を更新する(`<version>` は MCP の `list_migrations` で確認)。適用済みの SQL ファイルは書き換えず、変更は新しいマイグレーションで行う。
+- 新しいテーブルには `anon` の読み書き権限が付かない。RLS のポリシーに加えて `grant` も必要。
 
 ### スタイル
 
@@ -78,7 +110,11 @@ Next.js 16(App Router)+ React 19 + TypeScript(strict)+ Tailwind CSS 4。`@/*` �
 
 - Vitest + React Testing Library(jsdom)。テストは対象の隣に `src/**/*.test.{ts,tsx}` として置く。それ以外の場所は実行対象外。
 - Vitest の globals は無効なので、`test` / `expect` などは `vitest` から import する。DOM の後片付けと jest-dom マッチャーの登録は `vitest.setup.ts` が行う。
-- `async` な Server Component は Vitest では描画できない。E2E テストの環境は未導入。
+- `async` な Server Component は `render()` に直接渡せない。`render(await TaskList())` とするか、`react-dom/static` の `prerender` を使う(`page.test.tsx`)。E2E テストの環境は未導入。
+- Supabase は `src/test/supabase.ts` の `stubSupabaseFetch()` で `fetch` だけを差し替え、クライアント自体は本物を使う。
+- jsdom は `<dialog>` の `showModal()` / `close()` に未対応のため、`vitest.setup.ts` で補っている。フォーカス移動や Esc で閉じる動作は再現されないので、実際のブラウザで確認する。
+- 画面のテストでは Server Action(`@/app/actions`)をモックする。`next/cache` と `next/server` は Next.js のサーバー外では動かないため、これらを使うコードのテストでもモックする。
+- 開発サーバーもリモートの DB につながる。動作確認で作ったタスクは、確認後に自分が作った分だけ削除する。
 
 ## コーディングルール
 

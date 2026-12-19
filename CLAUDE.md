@@ -12,6 +12,7 @@ Next.js + Supabaseで構築し、Vercelにデプロイする。
 ## 技術スタック
 - Next.js（App Router）
 - TypeScript
+- shadcn/ui（UI部品）
 - Supabase（データベース）
 - Vitest + Testing Library（テスト）
 - Vercel（デプロイ）
@@ -21,7 +22,9 @@ Next.js + Supabaseで構築し、Vercelにデプロイする。
 ```
 src/
 ├── app/               # ページ、レイアウト、Server Action(actions.ts)
-├── components/tasks/  # カンバンの画面部品
+├── components/
+│   ├── tasks/         # カンバンの画面部品
+│   └── ui/            # shadcn/ui の部品(CLI で追加)
 ├── lib/
 │   ├── supabase/      # クライアント、接続確認、DB の型定義
 │   └── tasks/         # タスクの型と入力検証(task.ts)、DB 操作(repository.ts)
@@ -43,6 +46,9 @@ npm run test:coverage  # カバレッジ付き(src/ 全体が対象)
 
 npx vitest run src/app/page.test.tsx       # 単一ファイル
 npx vitest run -t "削除を確定すると"         # テスト名で絞り込み
+
+npx shadcn@latest add <部品名> --dry-run   # 追加・変更されるファイルを事前に確認
+npx shadcn@latest add <部品名>             # shadcn/ui の部品を追加
 ```
 
 ## 現状
@@ -85,7 +91,7 @@ Next.js 16(App Router)+ React 19 + TypeScript(strict)+ Tailwind CSS 4。`@/*` �
 
 ### ダイアログ
 
-- 新しいダイアログは `modal.tsx` の `Modal`、`use-task-action.ts` の `useTaskAction()`、`button.tsx` の `Button` を組み合わせて作る。`Modal` はマウント中だけ開く作りなので、開閉は親の条件付きレンダリングで行う。
+- 新しいダイアログは `modal.tsx` の `Modal`、`use-task-action.ts` の `useTaskAction()`、`components/tasks/button.tsx` の `Button` を組み合わせて作る。`Modal` はマウント中だけ開く作りなので、開閉は親の条件付きレンダリングで行う。
 - `Modal` の `onClose` にある `open` の確認は消さない。開発時の Strict Mode では開いた直後に close イベントが届くため、消すとダイアログがすぐ閉じる。
 - `useTaskAction()` は `await` の後の state 更新を `startTransition` で包み直している。ダイアログを閉じるのと一覧の更新を同時に表示するため。
 
@@ -104,7 +110,16 @@ Next.js 16(App Router)+ React 19 + TypeScript(strict)+ Tailwind CSS 4。`@/*` �
 ### スタイル
 
 - Tailwind は PostCSS ではなく、`next.config.ts` の `turbopack.rules` に登録した `@tailwindcss/turbopack` ローダーで処理する。`postcss.config` も `tailwind.config` も存在しない。
-- テーマは `src/app/globals.css` の `@theme inline` で CSS 変数から定義する。ダークモードは `prefers-color-scheme` に従う。
+- テーマは `src/app/globals.css` の `@theme inline` で CSS 変数から定義する。色は `bg-primary` や `text-muted-foreground` などの変数名のクラスで指定できる。
+- ダークモードは `prefers-color-scheme` に従う。`.dark` クラスも切り替え機能もないため、shadcn/ui のドキュメントにある `.dark { ... }` や `next-themes` の手順はそのまま使えない。ダーク用の色は `globals.css` の `@media (prefers-color-scheme: dark)` 内に書く。
+
+### shadcn/ui
+
+- 設定は `components.json`。スタイルは `base-nova` で、土台は Radix UI ではなく Base UI(`@base-ui/react`)。別の要素として描画するときは `asChild` ではなく `render` を使う。ネット上の例は Radix UI 版が多い点に注意。
+- カンバンの画面は未移行で、自作の `Button` と `Modal`(`components/tasks/`)を使っている。`Button` は `@/components/tasks/button` と `@/components/ui/button` の2つがあり、`variant` の種類も違うので、import 元を確認する。
+- 部品を追加したら `globals.css` の差分を確認する。`init` をやり直すと、`.dark` 方式と自己参照の `--font-sans: var(--font-sans)` が生成される(どちらも手で直した箇所)。
+- クラス名の結合には `@/lib/utils` の `cn()` を使う。実体は shadcn 公式の `cn` パッケージで、`clsx` と `tailwind-merge` は不要。
+- `shadcn` パッケージは `globals.css` が `shadcn/tailwind.css` を読み込むために必要なので、依存関係から外さない。
 
 ### テスト
 
